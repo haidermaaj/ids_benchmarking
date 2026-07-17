@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+
+# ============================================================
+# IDS Benchmark Framework
+# Network Measurement Module
+# ============================================================
+
+#source "${CORE_DIR}/utils.sh"
+#source "${REMOTE_DIR}/nodes.sh"
+
+#framework_init
+
+###############################################################
+# Generic Ping
+###############################################################
+
+network_ping() {
+
+    local NODE="$1"
+    local TARGET="$2"
+    local COUNT="${3:-$PING_COUNT}"
+
+    node_exec "$NODE" "ping -c ${COUNT} ${TARGET}"
+
+}
+
+###############################################################
+# Packet Loss (%)
+###############################################################
+
+network_packet_loss() {
+
+    local NODE="$1"
+    local TARGET="$2"
+    local COUNT="${3:-$PING_COUNT}"
+
+    network_ping "$NODE" "$TARGET" "$COUNT" |
+        awk -F',' '/packet loss/ {
+            gsub(/%/,"",$3)
+            gsub(/ /,"",$3)
+            print $3
+        }'
+
+}
+
+###############################################################
+# RTT Statistics
+###############################################################
+
+network_rtt_avg() {
+
+    local NODE="$1"
+    local TARGET="$2"
+    local COUNT="${3:-$PING_COUNT}"
+
+    network_ping "$NODE" "$TARGET" "$COUNT" |
+        awk -F'=' '/min\/avg\/max/ {
+            split($2,a,"/")
+            print a[2]
+        }'
+
+}
+
+network_rtt_min() {
+
+    local NODE="$1"
+    local TARGET="$2"
+    local COUNT="${3:-$PING_COUNT}"
+
+    network_ping "$NODE" "$TARGET" "$COUNT" |
+        awk -F'=' '/min\/avg\/max/ {
+            split($2,a,"/")
+            print a[1]
+        }'
+
+}
+
+network_rtt_max() {
+
+    local NODE="$1"
+    local TARGET="$2"
+    local COUNT="${3:-$PING_COUNT}"
+
+    network_ping "$NODE" "$TARGET" "$COUNT" |
+        awk -F'=' '/min\/avg\/max/ {
+            split($2,a,"/")
+            print a[3]
+        }'
+
+}
+
+###############################################################
+# Reachability
+###############################################################
+
+network_is_reachable() {
+
+    local NODE="$1"
+    local TARGET="$2"
+
+    network_ping "$NODE" "$TARGET" 2 >/dev/null 2>&1
+
+}
+
+###############################################################
+# Wait Until Reachable
+###############################################################
+
+network_wait() {
+
+    local NODE="$1"
+    local TARGET="$2"
+
+    local RETRIES=30
+
+    while (( RETRIES > 0 ))
+    do
+
+        if network_is_reachable "$NODE" "$TARGET"
+        then
+            return 0
+        fi
+
+        sleep 2
+        ((RETRIES--))
+
+    done
+
+    return 1
+
+}
+
+###############################################################
+# Connectivity Validation
+###############################################################
+
+network_validate() {
+
+    local SOURCE="$1"
+    local TARGET="$2"
+
+    local LOSS
+    local AVG
+
+    LOSS=$(network_packet_loss "$SOURCE" "$TARGET")
+    AVG=$(network_rtt_avg "$SOURCE" "$TARGET")
+
+    report_section "Network Validation"
+
+    report_metric "Packet Loss" "$LOSS" "%"
+
+    report_metric "Average RTT" "$AVG" "ms"
+
+    assert_equal "0" "$LOSS" "Packet Loss"
+
+}
+
+###############################################################
+# Summary
+###############################################################
+
+network_summary() {
+
+    local SOURCE="$1"
+    local TARGET="$2"
+
+    cat <<EOF
+
+============================================================
+Network Summary
+============================================================
+
+Source      : ${SOURCE}
+Destination : ${TARGET}
+
+Packet Loss : $(network_packet_loss "$SOURCE" "$TARGET") %
+
+Average RTT : $(network_rtt_avg "$SOURCE" "$TARGET") ms
+
+============================================================
+
+EOF
+
+}

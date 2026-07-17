@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+
+###############################################################################
+#
+# IDS Benchmark Framework
+#
+# Module      : tcpreplay.sh
+# Description : tcpreplay abstraction layer
+#
+# Responsibilities
+#   - Verify tcpreplay installation
+#   - Validate replay interface
+#   - Validate PCAP files
+#   - Execute tcpreplay
+#   - Parse tcpreplay output
+#
+# Design Rules
+#   - No external dependencies
+#   - No source statements
+#   - No logging
+#   - No reporting
+#   - No exit calls
+#   - Return status via return code
+#   - Return data via stdout
+#
+###############################################################################
+
+###############################################################################
+# Constants
+###############################################################################
+
+readonly TCPREPLAY_SUCCESS=0
+readonly TCPREPLAY_FAILURE=1
+
+readonly TCPREPLAY_DEFAULT_TIMEOUT=600
+readonly TCPREPLAY_DEFAULT_MODE="pps"
+readonly TCPREPLAY_DEFAULT_RATE=1000000
+
+###############################################################################
+# Public API
+###############################################################################
+
+#
+# tcpreplay_check
+#
+# Description:
+#   Verify tcpreplay binary is installed and executable.
+#
+# Arguments:
+#   None
+#
+# Output:
+#   tcpreplay absolute path
+#
+# Returns:
+#   0 = success
+#   1 = failure
+#
+
+tcpreplay_check()
+{
+    local binary
+
+    binary="$(command -v tcpreplay 2>/dev/null)"
+
+    [[ -z "$binary" ]] && return $TCPREPLAY_FAILURE
+    [[ ! -x "$binary" ]] && return $TCPREPLAY_FAILURE
+
+    printf "%s\n" "$binary"
+
+    return $TCPREPLAY_SUCCESS
+}
+
+###############################################################################
+
+#
+# tcpreplay_version
+#
+# Description:
+#   Return installed tcpreplay version.
+#
+# Arguments:
+#   None
+#
+# Output:
+#   Version string
+#
+# Returns:
+#   0 = success
+#   1 = failure
+#
+
+tcpreplay_version()
+{
+    local version
+
+    command -v tcpreplay >/dev/null 2>&1 \
+        || return $TCPREPLAY_FAILURE
+
+    version="$(
+        tcpreplay --version 2>/dev/null \
+        | head -n1 \
+        | awk '{print $2}'
+    )"
+
+    [[ -z "$version" ]] && return $TCPREPLAY_FAILURE
+
+    printf "%s\n" "$version"
+
+    return $TCPREPLAY_SUCCESS
+}
+
+###############################################################################
+
+#
+# tcpreplay_validate_interface
+#
+# Description:
+#   Validate replay network interface.
+#
+# Arguments:
+#   $1 = interface name
+#
+# Output:
+#   Interface name
+#
+# Returns:
+#   0 = success
+#   1 = failure
+#
+
+tcpreplay_validate_interface()
+{
+    local interface="$1"
+
+    [[ -z "$interface" ]] \
+        && return $TCPREPLAY_FAILURE
+
+    [[ ! -d "/sys/class/net/$interface" ]] \
+        && return $TCPREPLAY_FAILURE
+
+    [[ ! -r "/sys/class/net/$interface/operstate" ]] \
+        && return $TCPREPLAY_FAILURE
+
+    local state
+    state="$(<"/sys/class/net/$interface/operstate")"
+
+    [[ "$state" != "up" ]] \
+        && return $TCPREPLAY_FAILURE
+
+    printf "%s\n" "$interface"
+
+    return $TCPREPLAY_SUCCESS
+}
+
+###############################################################################
+
+#
+# tcpreplay_validate_pcap
+#
+# Description:
+#   Validate PCAP file before replay.
+#
+# Arguments:
+#   $1 = pcap file
+#
+# Output:
+#   Absolute PCAP path
+#
+# Returns:
+#   0 = success
+#   1 = failure
+#
+
+tcpreplay_validate_pcap()
+{
+    local pcap="$1"
+
+    [[ -z "$pcap" ]] \
+        && return $TCPREPLAY_FAILURE
+
+    [[ ! -f "$pcap" ]] \
+        && return $TCPREPLAY_FAILURE
+
+    [[ ! -r "$pcap" ]] \
+        && return $TCPREPLAY_FAILURE
+
+    [[ ! -s "$pcap" ]] \
+        && return $TCPREPLAY_FAILURE
+
+    capinfos "$pcap" >/dev/null 2>&1 \
+        || return $TCPREPLAY_FAILURE
+
+    realpath "$pcap"
+
+    return $TCPREPLAY_SUCCESS
+}
