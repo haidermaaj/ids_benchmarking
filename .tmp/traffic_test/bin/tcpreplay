@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+printf '%s\n' "$*" > "${TCPREPLAY_ARGS_FILE}"
+cat <<'OUTPUT'
+Actual: 42 packets (1337 bytes) sent in 0.50 seconds
+Rated: 2674.0 Bps, 0.02 Mbps, 84.0 pps
+Flows: 2 flows, 21 fps, 40 flow packets, 2 non-flow packets, 0 expired packets
+Statistics for network device: lo
+Successful packets: 42
+Failed packets: 0
+Truncated packets: 0
+Retried packets (ENOBUFS): 0
+Retried packets (EAGAIN): 0
+OUTPUT

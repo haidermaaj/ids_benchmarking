@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+cat <<'OUTPUT'
+File name: sample.pcap
+Number of packets: 42
+File size: 1337 bytes
+Data size: 1024 bytes
+Capture duration: 1.000000 seconds
+SHA256: deadbeef
+OUTPUT

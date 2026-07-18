@@ -1,0 +1,5 @@
+output_file=/root/ids-benchmark-framework/reports/Validation_03_2026-07-18_01-31-36/statistics/SAT-01-12-2018_0750_1784338309_447220_61878.tcpreplay.out
+packets_sent=348491
+successful_packets=348491
+failed_packets=0
+result=PASS

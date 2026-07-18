@@ -7,9 +7,9 @@
 
 source "${CORE_DIR}/utils.sh"
 source "${CORE_DIR}/assert.sh"
+source "${REMOTE_DIR}/ssh.sh"
 source "${REMOTE_DIR}/nodes.sh"
-
-#framework_init
+source "${NETWORK_DIR}/tcpreplay.sh"
 
 ###############################################################
 # Required Commands
@@ -24,6 +24,51 @@ REQUIRED_COMMANDS=(
     capinfos
     editcap
 )
+
+REMOTE_CAPTURE_COMMANDS=(
+    tcpdump
+    tshark
+    capinfos
+)
+
+###############################################################
+# Replay Configuration
+###############################################################
+
+configured_replay_pcap() {
+
+    local PCAP="${DEFAULT_PCAP:-}"
+
+    [[ -n "$PCAP" ]] || return 1
+
+    if [[ "$PCAP" = /* ]]; then
+        printf "%s\n" "$PCAP"
+    else
+        printf "%s/%s\n" "$PCAP_DIR" "$PCAP"
+    fi
+
+}
+
+###############################################################
+# Internal Helpers
+###############################################################
+
+check_remote_command() {
+
+    local NODE="$1"
+    local CMD="$2"
+
+    node_exec "$NODE" "command -v ${CMD} >/dev/null"
+
+    if [[ $? -eq 0 ]]
+    then
+        log_success "$NODE : $CMD"
+    else
+        abort "$NODE : Missing command '$CMD'"
+        return 1
+    fi
+
+}
 
 ###############################################################
 # Root Privileges
@@ -51,6 +96,37 @@ check_configuration() {
     require_file "$EXPERIMENT_CONFIG"
 
     log_success "Configuration files found"
+
+}
+
+check_replay_configuration() {
+
+    local REPLAY_PCAP=""
+
+    print_header "Checking Replay Configuration"
+
+    require_variable REPLAY_TOOL
+    require_variable PCAP_DIR
+    require_variable DEFAULT_PCAP
+
+    case "$REPLAY_TOOL" in
+        tcpreplay)
+            ;;
+        *)
+            abort "Unsupported replay tool: ${REPLAY_TOOL}"
+            return 1
+            ;;
+    esac
+
+    require_directory "$PCAP_DIR"
+
+    REPLAY_PCAP="$(configured_replay_pcap)" || {
+        abort "Replay PCAP is not configured."
+        return 1
+    }
+
+    log_success "Replay Tool : ${REPLAY_TOOL}"
+    log_success "Replay PCAP : ${REPLAY_PCAP}"
 
 }
 
@@ -111,32 +187,25 @@ check_remote_commands() {
     local NODE
     local CMD
 
-    local REMOTE_COMMANDS=(
-        tcpdump
-        tshark
-        capinfos
-    )
-
     for NODE in "${NODES[@]}"
     do
 
         [[ "$NODE" == "ovs" ]] && continue
 
-        for CMD in "${REMOTE_COMMANDS[@]}"
+        for CMD in "${REMOTE_CAPTURE_COMMANDS[@]}"
         do
-
-            node_exec "$NODE" "command -v $CMD >/dev/null"
-
-            if [[ $? -eq 0 ]]
-            then
-                log_success "$NODE : $CMD"
-            else
-                abort "$NODE : Missing command '$CMD'"
-            fi
-
+            check_remote_command "$NODE" "$CMD" || return 1
         done
 
     done
+
+}
+
+check_replay_tool() {
+
+    print_header "Checking Replay Tool"
+
+    check_remote_command attacker "$REPLAY_TOOL"
 
 }
 
@@ -176,31 +245,57 @@ check_ovs() {
         log_success "Bridge ${OVS_BRIDGE}"
     else
         abort "Bridge ${OVS_BRIDGE} not found."
+        return 1
     fi
 
 }
 
 ###############################################################
-# Dataset
+# Dataset / Replay PCAP
 ###############################################################
-
-PCAP_DIR="/root/ids-benchmark-framework/datasets/CIC-DDoS2019"
-
-PCAP_FILE="SAT-01-12-2018_0750.pcap"
 
 check_dataset() {
 
     print_header "Checking Dataset"
 
-    require_directory "$PCAP_DIR"
+    local REPLAY_PCAP=""
 
-    require_file "${PCAP_DIR}/${PCAP_FILE}"
+    REPLAY_PCAP="$(configured_replay_pcap)" || {
+        abort "Replay PCAP is not configured."
+        return 1
+    }
 
-    if [[ ! -s "${PCAP_DIR}/${PCAP_FILE}" ]]; then
-        abort "PCAP file is empty: ${PCAP_FILE}"
-    fi
+    tcpreplay_validate_pcap "$REPLAY_PCAP" >/dev/null || {
+        abort "Invalid replay PCAP: ${REPLAY_PCAP}"
+        return 1
+    }
 
-    log_success "${PCAP_FILE}"
+    log_success "$(basename "$REPLAY_PCAP")"
+
+}
+
+check_replay_pcap() {
+
+    print_header "Checking Replay PCAP Access"
+
+    local REPLAY_PCAP=""
+
+    REPLAY_PCAP="$(configured_replay_pcap)" || {
+        abort "Replay PCAP is not configured."
+        return 1
+    }
+
+    attacker_exec "[ -f '$REPLAY_PCAP' ] && [ -r '$REPLAY_PCAP' ] && [ -s '$REPLAY_PCAP' ]" || {
+        abort "Attacker cannot access replay PCAP: ${REPLAY_PCAP}"
+        return 1
+    }
+
+    attacker_exec "capinfos '$REPLAY_PCAP' >/dev/null 2>&1" || {
+        abort "Attacker cannot validate replay PCAP: ${REPLAY_PCAP}"
+        return 1
+    }
+
+    log_success "$REPLAY_PCAP"
 
 }
 
@@ -214,6 +309,8 @@ precheck() {
 
     check_configuration
 
+    check_replay_configuration
+
     check_directories
 
     check_commands
@@ -222,11 +319,15 @@ precheck() {
 
     check_remote_commands
 
+    check_replay_tool
+
     check_disk_space
 
     check_ovs
 
     check_dataset
+
+    check_replay_pcap
 
     print_header "Precheck Completed"
 

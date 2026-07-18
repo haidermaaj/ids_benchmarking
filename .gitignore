@@ -1,0 +1,19 @@
+# Generated experiment results
+reports/
+logs/
+.tmp/
+
+# Packet captures
+*.pcap
+*.pcapng
+
+# Runtime files
+*.pid
+*.out
+
+# Python
+__pycache__/
+
+# OS
+.DS_Store
+Thumbs.db

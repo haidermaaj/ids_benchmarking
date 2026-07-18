@@ -1,0 +1,15 @@
+interface=ens3
+packets_sent=348491
+bytes_sent=194424219
+duration_seconds=3.89
+rated_bps=49975354.4
+rated_mbps=399.80
+rated_pps=89577.11
+flows=111523
+flow_packets=
+non_flow_packets=3
+successful_packets=348491
+failed_packets=0
+truncated_packets=0
+retried_enobufs=0
+retried_eagain=0

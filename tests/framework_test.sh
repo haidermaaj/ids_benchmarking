@@ -36,15 +36,20 @@ check_script() {
 echo "Checking Bash syntax..."
 echo
 
-find "$FRAMEWORK_ROOT/common" -name "*.sh" | sort | while read -r FILE
+while read -r FILE
 do
     check_script "$FILE"
-done
+done < <(find "$FRAMEWORK_ROOT/common" -name "*.sh" | sort)
 
-find "$FRAMEWORK_ROOT/validation" -name "*.sh" | sort | while read -r FILE
+while read -r FILE
 do
     check_script "$FILE"
-done
+done < <(find "$FRAMEWORK_ROOT/tests" -name "*.sh" | sort)
+
+while read -r FILE
+do
+    check_script "$FILE"
+done < <(find "$FRAMEWORK_ROOT/validation" -name "*.sh" | sort)
 
 echo
 echo "------------------------------------------------------------"
@@ -76,6 +81,7 @@ capture/capture.sh
 capture/ovs.sh
 
 network/network.sh
+network/tcpreplay.sh
 network/traffic.sh
 
 report/report.sh
